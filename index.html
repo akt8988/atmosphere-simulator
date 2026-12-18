@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>大気大循環シミュレーター</title>
+<style>
+  html{ color-scheme: light; }
+  body{ margin:0; background:#f4f4f2; color:#2b2b2b; font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans CJK JP","Yu Gothic",sans-serif; }
+  .wrap{ max-width:1020px; margin:0 auto; padding:28px 16px 56px; }
+  h1{ font-size:24px; margin:0 0 6px; letter-spacing:.02em; }
+  .lead{ font-size:14px; color:#555; margin:0 0 18px; line-height:1.7; }
+  .controls{ background:#fff; border-radius:12px; padding:12px 16px; display:flex; flex-wrap:wrap; gap:14px 22px; align-items:center; box-shadow:0 1px 3px rgba(0,0,0,.07); margin-bottom:20px; font-size:13.5px; }
+  .controls button{ background:#2f5fb3; color:#fff; border:none; border-radius:8px; padding:7px 16px; font-size:13.5px; cursor:pointer; }
+  .controls button:hover{ background:#28519c; }
+  .controls label{ display:flex; align-items:center; gap:7px; cursor:pointer; }
+  .controls input[type="range"]{ accent-color:#2f5fb3; }
+  .panel{ background:#fff; border-radius:12px; padding:20px 20px 14px; box-shadow:0 1px 3px rgba(0,0,0,.07); margin-bottom:22px; }
+  .panel h2{ font-size:18px; margin:0 0 4px; }
+  .panel .sub{ font-size:13px; color:#666; margin:0 0 12px; }
+  canvas{ width:100%; height:auto; display:block; }
+  canvas.square{ max-width:560px; margin:0 auto; }
+  .note{ background:#eeeeeb; border-radius:8px; padding:10px 14px; font-size:13.5px; line-height:1.75; margin-top:12px; }
+  .note b{ color:#2f5fb3; }
+  .slider-row{ display:flex; align-items:center; gap:12px; font-size:13.5px; margin-top:10px; }
+  .slider-row input[type="range"]{ flex:1; accent-color:#e8734a; }
+  .foot{ font-size:12px; color:#888; text-align:center; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>大気大循環シミュレーター</h1>
+  <p class="lead">出発点は1つだけ。太陽の熱の偏り（赤道は暑く、極は寒い）。暖かい空気は上がり、冷たい空気は下りる。空気は消えない。この2つだけで、帯の並びも風の向きも全部つながります。</p>
+
+  <div class="controls">
+    <button id="btnPlay" type="button">⏸ 一時停止</button>
+    <label>速さ <input id="rngSpeed" type="range" min="30" max="250" value="100"> <span id="spdVal">1.0倍</span></label>
+    <label><input id="chkLabels" type="checkbox" checked> ラベル表示</label>
+    <label><input id="chkGround" type="checkbox" checked> 地面の回転速度を表示</label>
+  </div>
+
+  <div class="panel">
+    <h2>① 横から見る ― 赤道から北極までの断面</h2>
+    <p class="sub">空気の粒が、3つの循環（ハドレー循環・フェレル循環・極循環）をぐるぐる回ります。</p>
+    <canvas id="cvA" width="960" height="520"></canvas>
+    <div class="note"><b>見るポイント：</b>空気が上がる場所（赤道と緯度60度）では雲ができて雨が降り、下りる場所（緯度30度と極）では晴れます。帯は低圧・高圧・低圧・高圧と交互に並びます。上がった空気は必ずどこかで下り、下りた空気は必ずどこかへ吹き出すからです。</div>
+  </div>
+
+  <div class="panel">
+    <h2>② 上から見る ― 北極の上空から</h2>
+    <p class="sub">地球は反時計回りに回っています。風の粒が、地面の回転に対して遅れたり先行したりする様子を見てください。</p>
+    <canvas id="cvB" class="square" width="560" height="560"></canvas>
+    <div class="note"><b>見るポイント：</b>赤道へ向かう空気は、速い地面に置いていかれて西へねじれる（貿易風）。極へ向かう空気は、遅い地面を追い越して東へねじれる（偏西風）。南北へ動く力は気圧の差、東西へのねじれは地面の回転速度の緯度差が決めています。</div>
+  </div>
+
+  <div class="panel">
+    <h2>③ 空気の柱のモデル ― なぜ「上がると低圧」なのか</h2>
+    <p class="sub">右の柱だけを暖めてみてください。もとの高さは両方とも10cm（点線）です。</p>
+    <canvas id="cvC" width="960" height="320"></canvas>
+    <div class="slider-row">
+      <span>右の柱の温度</span>
+      <span>冷たい</span>
+      <input id="cTemp" type="range" min="0" max="100" value="55">
+      <span>暖かい</span>
+    </div>
+    <div class="note"><b>見るポイント：</b>暖かい柱は膨らんで、点線（10cm）より上にはみ出します。その高さでは隣より気圧が高いので、はみ出した分が上空で横へ逃げる。逃げた分だけ柱が軽くなり、地表は低圧になります。逃げられた側の冷たい柱は重くなって高圧に。海陸風はこの仕組みそのもので、ハドレー循環も同じ熱の仕組みで回っています。</div>
+  </div>
+
+  <div class="panel">
+    <h2>モデルの注意 ― これは「模式図」です</h2>
+    <p class="sub">上の3つは、教科書の標準モデルを動かしたものです。実際の地球では、次の点が違います。</p>
+    <div class="note">
+      ・<b>フェレル循環（中緯度の輪）は「見かけの循環」</b>です。温帯低気圧や移動性高気圧の動きを平均すると現れる姿で、実際の中緯度の熱輸送は、ベルトコンベアではなく温帯低気圧（渦）が担っています。<br>
+      ・<b>亜寒帯低圧帯は、北半球では帯になっていません。</b>アリューシャン低気圧とアイスランド低気圧に分かれ、その間に大陸の高気圧があり、冬に最もはっきりします。帯らしく見えるのは海の多い南半球です。<br>
+      ・<b>赤道収束帯は赤道の真上ではありません。</b>年平均では北緯5度あたりにあり、季節によって南北へ移動します。<br>
+      ・<b>帯の境界（30度・60度）も季節で動き</b>、極高圧帯も常時くっきり存在するわけではありません。
+    </div>
+  </div>
+
+  <p class="foot">地理総合「大気大循環」の理解用シミュレーター</p>
+</div>
+
+<script>
+"use strict";
+const state = { playing:true, speed:1, labels:true, ground:true, t:0 };
+
+function setupCanvas(id){
+  const cv = document.getElementById(id);
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.width, h = cv.height;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return { cv, ctx, W:w, H:h };
+}
+const A = setupCanvas("cvA");
+const B = setupCanvas("cvB");
+const C = setupCanvas("cvC");
+
+function lerp(a,b,t){ return a+(b-a)*t; }
+function txt(ctx,s,x,y,size,color,align,weight){
+  ctx.font = (weight||"400")+" "+size+"px 'Hiragino Kaku Gothic ProN','Noto Sans CJK JP',sans-serif";
+  ctx.fillStyle = color; ctx.textAlign = align||"left"; ctx.textBaseline = "middle";
+  ctx.fillText(s,x,y);
+}
+function pill(ctx,s,x,y,size,fg,bg){
+  ctx.font = "600 "+size+"px 'Hiragino Kaku Gothic ProN','Noto Sans CJK JP',sans-serif";
+  const w = ctx.measureText(s).width + 16;
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.roundRect(x-w/2, y-size/2-5, w, size+10, (size+10)/2); ctx.fill();
+  txt(ctx,s,x,y,size,fg,"center","600");
+}
+
+/* ============ Panel A: side view ============ */
+const AX0=46, AX1=934, ASurfY=392, AAloftY=96;
+const latX = lat => AX0 + (lat/90)*(AX1-AX0);
+const yOfH = h => (ASurfY-8) - h*((ASurfY-8)-AAloftY);
+
+function makeLoop(pts){
+  const legs=[]; let total=0;
+  for(let i=0;i<pts.length-1;i++){
+    const dx=pts[i+1][0]-pts[i][0], dy=pts[i+1][1]-pts[i][1];
+    const len=Math.hypot(dx,dy);
+    legs.push({x1:pts[i][0],y1:pts[i][1],dx,dy,len,start:total}); total+=len;
+  }
+  return { legs, total,
+    at(d){ d=((d%total)+total)%total;
+      for(const L of legs){ if(d<=L.start+L.len){ const t=L.len?(d-L.start)/L.len:0; return [L.x1+L.dx*t, L.y1+L.dy*t]; } }
+      const last=legs[legs.length-1]; return [last.x1+last.dx, last.y1+last.dy]; } };
+}
+const cellDefs = [
+  { color:"#e8734a", pts:[[latX(30)-6,yOfH(0)],[latX(0)+6,yOfH(0)],[latX(0)+6,yOfH(1)],[latX(30)-6,yOfH(1)],[latX(30)-6,yOfH(0)]] },
+  { color:"#3a7bd5", pts:[[latX(30)+6,yOfH(0)],[latX(60)-6,yOfH(0)],[latX(60)-6,yOfH(1)],[latX(30)+6,yOfH(1)],[latX(30)+6,yOfH(0)]] },
+  { color:"#5aa469", pts:[[latX(90)-6,yOfH(0)],[latX(60)+6,yOfH(0)],[latX(60)+6,yOfH(1)],[latX(90)-6,yOfH(1)],[latX(90)-6,yOfH(0)]] }
+];
+const cellsA = cellDefs.map(d=>({ color:d.color, loop:makeLoop(d.pts), parts:[] }));
+cellsA.forEach((c,ci)=>{
+  for(let i=0;i<22;i++) c.parts.push({ d:(i/22)*c.loop.total, v:(30+((i*37+ci*13)%17)) });
+});
+function drawCloud(ctx,x,y,s,alpha){
+  ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle="#ffffff"; ctx.strokeStyle="#b9c4cc"; ctx.lineWidth=1.4;
+  const blobs=[[-34,6,20],[-12,-4,26],[14,-2,24],[34,7,18],[0,10,26]];
+  ctx.beginPath();
+  blobs.forEach(b=>{ ctx.moveTo(x+(b[0]+b[2])*s, y+b[1]*s); ctx.arc(x+b[0]*s, y+b[1]*s, b[2]*s, 0, Math.PI*2); });
+  ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function vArrow(ctx,x,y1,y2,color){
+  ctx.save(); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=2.4; ctx.setLineDash([6,5]); ctx.lineDashOffset = -state.t*22;
+  ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y2); ctx.stroke(); ctx.setLineDash([]);
+  const dir = y2>y1?1:-1;
+  ctx.beginPath(); ctx.moveTo(x,y2); ctx.lineTo(x-5,y2-dir*10); ctx.lineTo(x+5,y2-dir*10); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawA(){
+  const ctx=A.ctx;
+  ctx.clearRect(0,0,A.W,A.H);
+  // sky
+  ctx.fillStyle="#eef5fb"; ctx.fillRect(AX0,44,AX1-AX0,ASurfY-44);
+  // ground segments
+  const segs=[[0,15,"#7fb069"],[15,36,"#e6cf8f"],[36,58,"#a9c98b"],[58,74,"#6f9e6a"],[74,90,"#dcebf5"]];
+  segs.forEach(s=>{ ctx.fillStyle=s[2]; ctx.fillRect(latX(s[0]),ASurfY,latX(s[1])-latX(s[0]),13); });
+  ctx.fillStyle="#8a7a5c"; ctx.fillRect(AX0,ASurfY+13,AX1-AX0,3);
+  // latitude dividers
+  ctx.strokeStyle="rgba(90,110,130,.28)"; ctx.lineWidth=1; ctx.setLineDash([4,5]);
+  [30,60].forEach(lat=>{ ctx.beginPath(); ctx.moveTo(latX(lat),48); ctx.lineTo(latX(lat),ASurfY); ctx.stroke(); });
+  ctx.setLineDash([]);
+  // cell streamlines
+  cellsA.forEach(c=>{
+    ctx.strokeStyle=c.color; ctx.globalAlpha=.30; ctx.lineWidth=2; ctx.setLineDash([7,6]);
+    ctx.beginPath();
+    c.loop.legs.forEach((L,i)=>{ if(i===0) ctx.moveTo(L.x1,L.y1); ctx.lineTo(L.x1+L.dx,L.y1+L.dy); });
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1;
+  });
+  // sun at 30
+  const sx=latX(30), sy=158;
+  ctx.save(); ctx.strokeStyle="#e8a13a"; ctx.lineWidth=2.4;
+  for(let i=0;i<8;i++){ const a=state.t*0.15+i*Math.PI/4;
+    ctx.beginPath(); ctx.moveTo(sx+Math.cos(a)*21, sy+Math.sin(a)*21); ctx.lineTo(sx+Math.cos(a)*28, sy+Math.sin(a)*28); ctx.stroke(); }
+  ctx.fillStyle="#f6bd55"; ctx.beginPath(); ctx.arc(sx,sy,16,0,Math.PI*2); ctx.fill(); ctx.restore();
+  if(state.labels) txt(ctx,"晴れ", sx+34, sy, 12.5, "#b57f22", "left", "700");
+  // vertical arrows: rise at 0/60, sink at 30/90
+  vArrow(ctx, latX(0)+34, 330, 205, "#e8734a");
+  vArrow(ctx, latX(60), 330, 205, "#e8734a");
+  vArrow(ctx, latX(30)-30, 205, 330, "#3a7bd5");
+  vArrow(ctx, latX(30)+30, 205, 330, "#3a7bd5");
+  vArrow(ctx, latX(90)-32, 205, 330, "#3a7bd5");
+  // clouds + rain
+  drawCloud(ctx, latX(0)+54, 148, 1.0, .97);
+  drawCloud(ctx, latX(60), 148, .95, .97);
+  ctx.save(); ctx.strokeStyle="rgba(58,123,213,.55)"; ctx.lineWidth=2;
+  for(let i=0;i<7;i++){ const rx=latX(0)+24+i*11, off=(state.t*46+i*17)%30;
+    ctx.beginPath(); ctx.moveTo(rx,196+off); ctx.lineTo(rx-3,208+off); ctx.stroke(); }
+  for(let i=0;i<5;i++){ const rx=latX(60)-24+i*12, off=(state.t*30+i*21)%30;
+    ctx.beginPath(); ctx.moveTo(rx,192+off); ctx.lineTo(rx-3,203+off); ctx.stroke(); }
+  ctx.restore();
+  // flow arrows on loops
+  cellsA.forEach(c=>{
+    [0.16,0.5,0.84].forEach(f=>{
+      const d=f*c.loop.total, p=c.loop.at(d), p1=c.loop.at(d-5), p2=c.loop.at(d+5);
+      const a=Math.atan2(p2[1]-p1[1], p2[0]-p1[0]);
+      ctx.save(); ctx.translate(p[0],p[1]); ctx.rotate(a); ctx.fillStyle=c.color;
+      ctx.beginPath(); ctx.moveTo(7,0); ctx.lineTo(-5,-4.6); ctx.lineTo(-5,4.6); ctx.closePath(); ctx.fill(); ctx.restore();
+    });
+  });
+  // particles
+  cellsA.forEach(c=>{ c.parts.forEach(p=>{
+    const pos=c.loop.at(p.d);
+    ctx.fillStyle=c.color; ctx.strokeStyle="#fff"; ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.arc(pos[0],pos[1],3.6,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  });});
+  // high/low badges
+  const badges=[[0,"低","#3a7bd5",16],[30,"高","#d9534f",0],[60,"低","#3a7bd5",0],[90,"高","#d9534f",-16]];
+  badges.forEach(b=>{
+    ctx.fillStyle=b[2]; ctx.beginPath(); ctx.arc(latX(b[0])+b[3], ASurfY-26, 12, 0, Math.PI*2); ctx.fill();
+    txt(ctx,b[1],latX(b[0])+b[3],ASurfY-25,12.5,"#fff","center","700");
+  });
+  if(state.labels){
+    txt(ctx,"赤道収束帯", latX(7), 26, 15, "#c4502a", "center", "700");
+    txt(ctx,"亜熱帯高圧帯", latX(30), 26, 15, "#a83a36", "center", "700");
+    txt(ctx,"亜寒帯低圧帯", latX(60), 26, 15, "#2c5f9e", "center", "700");
+    txt(ctx,"極高圧帯", latX(85), 26, 15, "#a83a36", "center", "700");
+    txt(ctx,"← 貿易風", latX(15), ASurfY-16, 12.5, "#c4502a", "center", "600");
+    txt(ctx,"偏西風 →", latX(45), ASurfY-16, 12.5, "#2c5f9e", "center", "600");
+    txt(ctx,"← 極東風", latX(75), ASurfY-16, 12.5, "#3d7a49", "center", "600");
+    txt(ctx,"反貿易風 →", latX(15), AAloftY-14, 12, "#c4502a", "center", "600");
+    txt(ctx,"上昇", latX(0)+48, 272, 11.5, "#c4502a", "left", "600");
+    txt(ctx,"下降", latX(30)+44, 272, 11.5, "#2c5f9e", "left", "600");
+    txt(ctx,"上昇", latX(60)+14, 272, 11.5, "#c4502a", "left", "600");
+    txt(ctx,"下降", latX(90)-48, 272, 11.5, "#2c5f9e", "right", "600");
+  }
+  txt(ctx,"0°（赤道）", latX(0)+2, 420, 11.5, "#666", "left");
+  txt(ctx,"30°", latX(30), 420, 11.5, "#666", "center");
+  txt(ctx,"60°", latX(60), 420, 11.5, "#666", "center");
+  txt(ctx,"90°（北極）", latX(90)-2, 420, 11.5, "#666", "right");
+  // ground rotation speed lanes
+  if(state.ground){
+    txt(ctx,"地面の回転速度（東向き）", AX0, 442, 12, "#555", "left", "600");
+    const lanes=[[0,"赤道",1670],[30,"30°",1450],[60,"60°",835],[85,"極付近",150]];
+    const tx0=AX0+104, tx1=AX1-70;
+    lanes.forEach((L,i)=>{
+      const y=456+i*15;
+      txt(ctx, L[1]+" "+L[2].toLocaleString()+"km/h", AX0, y, 10.5, "#777", "left");
+      ctx.strokeStyle="rgba(0,0,0,.10)"; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.moveTo(tx0,y); ctx.lineTo(tx1,y); ctx.stroke();
+      const sp=150*Math.cos(L[0]*Math.PI/180);
+      const dx=((state.t*sp + i*90) % (tx1-tx0));
+      ctx.fillStyle="#e8a13a"; ctx.beginPath(); ctx.arc(tx0+dx, y, 3.4, 0, Math.PI*2); ctx.fill();
+      txt(ctx,"→", tx1+12, y, 12, "#b57f22", "left");
+    });
+  }
+}
+/* ============ Panel B: top view (North Pole) ============ */
+const BCx=280, BCy=280, BR=238, BOmega=(Math.PI*2)/26;
+const rOfPhi = phi => (90-phi)/90*BR;
+const rhoOf = phi => Math.max(Math.cos(phi*Math.PI/180), 0.03);
+let groundAngle = 0;
+const bandsB = [
+  { name:"trade", from:30, to:2,  rate:-2.6, color:"#e8734a", n:26 },
+  { name:"west",  from:30, to:58, rate: 2.6, color:"#3a7bd5", n:26 },
+  { name:"polar", from:87, to:63, rate:-2.2, color:"#5aa469", n:14 }
+];
+const partsB = [];
+bandsB.forEach((b,bi)=>{
+  for(let i=0;i<b.n;i++){
+    partsB.push({ band:b, phi: b.from + (b.to-b.from)*((i*0.37+bi*0.21)%1),
+      theta: (i*2.399 + bi*1.7) % (Math.PI*2), trail:[] });
+  }
+});
+function respawnB(p){ p.phi = p.band.from; p.theta = Math.random()*Math.PI*2; p.trail = []; }
+function drawB(){
+  const ctx=B.ctx;
+  ctx.clearRect(0,0,B.W,B.H);
+  // disc
+  ctx.fillStyle="#e8f1f8"; ctx.beginPath(); ctx.arc(BCx,BCy,BR,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle="#b9cdd9"; ctx.lineWidth=1.6; ctx.stroke();
+  // rotating ground spokes + dots
+  ctx.save();
+  ctx.strokeStyle="rgba(70,100,130,.16)"; ctx.lineWidth=1.4;
+  for(let k=0;k<12;k++){ const a=groundAngle+k*Math.PI/6;
+    ctx.beginPath(); ctx.moveTo(BCx,BCy); ctx.lineTo(BCx+Math.cos(a)*BR, BCy+Math.sin(a)*BR); ctx.stroke(); }
+  ctx.fillStyle="rgba(90,120,90,.5)";
+  [[0.45,0.3],[0.7,2.2],[0.55,4.0],[0.85,5.3],[0.3,1.4]].forEach(g=>{
+    const a=groundAngle+g[1], r=g[0]*BR;
+    ctx.beginPath(); ctx.arc(BCx+Math.cos(a)*r, BCy+Math.sin(a)*r, 9, 0, Math.PI*2); ctx.fill(); });
+  ctx.restore();
+  // latitude rings
+  ctx.strokeStyle="rgba(90,110,130,.4)"; ctx.setLineDash([5,5]); ctx.lineWidth=1.2;
+  [30,60].forEach(phi=>{ ctx.beginPath(); ctx.arc(BCx,BCy,rOfPhi(phi),0,Math.PI*2); ctx.stroke(); });
+  ctx.setLineDash([]);
+  // rotation arrow (counterclockwise seen from above the North Pole)
+  ctx.save(); ctx.strokeStyle="#b57f22"; ctx.lineWidth=2.2;
+  ctx.beginPath(); ctx.arc(BCx,BCy,BR-14, -1.7, -2.5, true); ctx.stroke();
+  const ea=-2.5, ex=BCx+Math.cos(ea)*(BR-14), ey=BCy+Math.sin(ea)*(BR-14);
+  const ma=Math.atan2(-Math.cos(ea), Math.sin(ea));
+  ctx.fillStyle="#b57f22"; ctx.beginPath();
+  ctx.moveTo(ex+Math.cos(ma)*11, ey+Math.sin(ma)*11);
+  ctx.lineTo(ex+Math.cos(ma+2.5)*8, ey+Math.sin(ma+2.5)*8);
+  ctx.lineTo(ex+Math.cos(ma-2.5)*8, ey+Math.sin(ma-2.5)*8);
+  ctx.closePath(); ctx.fill(); ctx.restore();
+  // particles
+  partsB.forEach(p=>{
+    const r=rOfPhi(p.phi), x=BCx+Math.cos(p.theta)*r, y=BCy+Math.sin(p.theta)*r;
+    if(p.trail.length>1){
+      ctx.strokeStyle=p.band.color; ctx.lineWidth=1.6;
+      for(let i=1;i<p.trail.length;i++){
+        ctx.globalAlpha = i/p.trail.length*0.5;
+        ctx.beginPath(); ctx.moveTo(p.trail[i-1][0],p.trail[i-1][1]); ctx.lineTo(p.trail[i][0],p.trail[i][1]); ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+    }
+    ctx.fillStyle=p.band.color; ctx.strokeStyle="#fff"; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.arc(x,y,3.4,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  });
+  // labels
+  txt(ctx,"赤道", BCx, BCy-BR+14, 12, "#666", "center", "600");
+  txt(ctx,"30°", BCx+rOfPhi(30)+8, BCy+4, 11, "#888", "left");
+  txt(ctx,"60°", BCx+rOfPhi(60)+8, BCy+4, 11, "#888", "left");
+  txt(ctx,"北極", BCx, BCy+4, 12.5, "#444", "center", "700");
+  if(state.labels){
+    const lp=(ang,phi)=>[BCx+Math.cos(ang)*rOfPhi(phi), BCy+Math.sin(ang)*rOfPhi(phi)];
+    let q=lp(-0.55,15); pill(ctx,"貿易風（東寄り）", q[0], q[1], 12, "#c4502a", "rgba(255,255,255,.88)");
+    q=lp(2.75,44); pill(ctx,"偏西風（西寄り）", q[0], q[1], 12, "#2c5f9e", "rgba(255,255,255,.88)");
+    q=lp(1.15,74); pill(ctx,"極東風", q[0], q[1], 12, "#3d7a49", "rgba(255,255,255,.88)");
+    txt(ctx,"地球の回転（東向き）", BCx+118, BCy-BR+34, 11.5, "#b57f22", "left", "600");
+  }
+}
+function updateB(dt){
+  groundAngle -= BOmega*dt;
+  partsB.forEach(p=>{
+    const rho0=rhoOf(p.band.from), rho=rhoOf(p.phi);
+    const omega = -BOmega * (rho0*rho0)/(rho*rho);
+    p.theta += omega*dt;
+    p.phi += p.band.rate*dt;
+    const r=rOfPhi(p.phi), x=BCx+Math.cos(p.theta)*r, y=BCy+Math.sin(p.theta)*r;
+    p.trail.push([x,y]); if(p.trail.length>13) p.trail.shift();
+    if((p.band.rate<0 && p.phi<=p.band.to) || (p.band.rate>0 && p.phi>=p.band.to)) respawnB(p);
+  });
+}
+
+/* ============ Panel C: column model ============ */
+const CGroundY=262, CUnit=19, CBaseH=10*CUnit;
+const CColdX=290, CWarmX=670, CColW=170;
+let cTempVal = 55, cPhase = 0;
+const partsC = [];
+for(let i=0;i<34;i++) partsC.push({ d: i/34 });
+function cLoopPos(d){
+  const topY = CGroundY - 10.55*CUnit;
+  const pts=[[CWarmX,CGroundY-10],[CWarmX,topY],[CColdX,topY],[CColdX,CGroundY-10],[CWarmX,CGroundY-10]];
+  const lens=[]; let total=0;
+  for(let i=0;i<4;i++){ const len=Math.hypot(pts[i+1][0]-pts[i][0], pts[i+1][1]-pts[i][1]); lens.push(len); total+=len; }
+  let dist=d*total;
+  for(let i=0;i<4;i++){ if(dist<=lens[i]){ const t=lens[i]?dist/lens[i]:0;
+    return [pts[i][0]+(pts[i+1][0]-pts[i][0])*t, pts[i][1]+(pts[i+1][1]-pts[i][1])*t]; } dist-=lens[i]; }
+  return pts[0];
+}
+function drawC(){
+  const ctx=C.ctx;
+  ctx.clearRect(0,0,C.W,C.H);
+  const exp = cTempVal/100*2.2;           // expansion in "cm"
+  const warmH = (10+exp)*CUnit;
+  const topLineY = CGroundY - CBaseH;
+  // columns
+  ctx.fillStyle="rgba(58,123,213,.16)"; ctx.fillRect(CColdX-CColW/2, CGroundY-CBaseH, CColW, CBaseH);
+  ctx.strokeStyle="#3a7bd5"; ctx.lineWidth=1.6; ctx.strokeRect(CColdX-CColW/2, CGroundY-CBaseH, CColW, CBaseH);
+  const wa = .14 + .30*(exp/2.2);
+  ctx.fillStyle="rgba(232,115,74,"+wa+")"; ctx.fillRect(CWarmX-CColW/2, CGroundY-warmH, CColW, warmH);
+  ctx.strokeStyle="#e8734a"; ctx.strokeRect(CWarmX-CColW/2, CGroundY-warmH, CColW, warmH);
+  // bulge highlight
+  if(exp>0.05){
+    ctx.fillStyle="rgba(217,83,79,.35)";
+    ctx.fillRect(CWarmX-CColW/2, CGroundY-warmH, CColW, warmH-CBaseH);
+    txt(ctx,"膨らんだ分", CWarmX+CColW/2+10, CGroundY-warmH+(warmH-CBaseH)/2, 12, "#a83a36", "left", "600");
+  }
+  // reference dashed line at 10cm
+  ctx.strokeStyle="#888"; ctx.lineWidth=1.2; ctx.setLineDash([6,5]);
+  ctx.beginPath(); ctx.moveTo(120, topLineY); ctx.lineTo(880, topLineY); ctx.stroke(); ctx.setLineDash([]);
+  txt(ctx,"もとの高さ（10cm）", 124, topLineY-12, 11.5, "#777", "left");
+  // ground
+  ctx.fillStyle="#8a7a5c"; ctx.fillRect(120, CGroundY, 760, 5);
+  // flow particles
+  if(exp>0.04){
+    partsC.forEach(p=>{
+      const pos=cLoopPos(p.d);
+      ctx.fillStyle="#2f5fb3"; ctx.strokeStyle="#fff"; ctx.lineWidth=1.2;
+      ctx.beginPath(); ctx.arc(pos[0],pos[1],3.6,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    });
+    txt(ctx,"上空で横へ逃げる", (CColdX+CWarmX)/2, 28, 12.5, "#2f5fb3", "center", "600");
+    txt(ctx,"地表では冷たい側から暖かい側へ", (CColdX+CWarmX)/2, CGroundY+22, 12, "#555", "center");
+  } else {
+    txt(ctx,"温度差がないと、空気は動かない", (CColdX+CWarmX)/2, 120, 14, "#888", "center", "600");
+  }
+  // labels + readouts
+  txt(ctx,"冷たい空気の柱", CColdX, 30, 15, "#2c5f9e", "center", "700");
+  txt(ctx,"暖かい空気の柱", CWarmX, 30, 15, "#c4502a", "center", "700");
+  const warmMass = 100 - Math.round(exp*3.2), coldMass = 100 + Math.round(exp*3.2);
+  txt(ctx,"空気の総量 "+coldMass, CColdX, CGroundY+24, 12.5, "#2c5f9e", "center", "600");
+  txt(ctx,"空気の総量 "+warmMass, CWarmX, CGroundY+24, 12.5, "#c4502a", "center", "600");
+  if(exp>0.3){
+    pill(ctx,"地表は高圧", CColdX, CGroundY+48, 12.5, "#fff", "#d9534f");
+    pill(ctx,"地表は低圧", CWarmX, CGroundY+48, 12.5, "#fff", "#3a7bd5");
+  } else {
+    txt(ctx,"気圧は同じ", CColdX, CGroundY+48, 12, "#888", "center");
+    txt(ctx,"気圧は同じ", CWarmX, CGroundY+48, 12, "#888", "center");
+  }
+  if(exp>0.05) txt(ctx,"高さ "+(10+exp).toFixed(1)+"cm", CWarmX-CColW/2-10, CGroundY-warmH+4, 12, "#c4502a", "right", "600");
+  txt(ctx,"高さ 10.0cm", CColdX, CGroundY-CBaseH-14, 12, "#2c5f9e", "center", "600");
+}
+
+/* ============ main loop & controls ============ */
+let lastTs = null;
+function tick(ts){
+  if(lastTs===null) lastTs=ts;
+  let dt=(ts-lastTs)/1000; lastTs=ts;
+  if(dt>0.06) dt=0.06;
+  if(state.playing){
+    const sdt = dt*state.speed;
+    state.t += sdt;
+    cellsA.forEach(c=>c.parts.forEach(p=>{ p.d += p.v*sdt; }));
+    updateB(sdt);
+    cPhase += sdt * (cTempVal/100) * 0.055;
+    partsC.forEach(p=>{ p.d = (p.d + sdt*(cTempVal/100)*0.05) % 1; });
+  }
+  drawA(); drawB(); drawC();
+  requestAnimationFrame(tick);
+}
+document.getElementById("btnPlay").addEventListener("click", e=>{
+  state.playing = !state.playing;
+  e.target.textContent = state.playing ? "⏸ 一時停止" : "▶ 再生";
+});
+document.getElementById("rngSpeed").addEventListener("input", e=>{
+  state.speed = e.target.value/100;
+  document.getElementById("spdVal").textContent = state.speed.toFixed(1)+"倍";
+});
+document.getElementById("chkLabels").addEventListener("change", e=>{ state.labels = e.target.checked; });
+document.getElementById("chkGround").addEventListener("change", e=>{ state.ground = e.target.checked; });
+document.getElementById("cTemp").addEventListener("input", e=>{ cTempVal = +e.target.value; });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
